@@ -995,3 +995,35 @@ totaalbestand; apart te meten.
 2. Op grond van die metingen beslissen of stap 2 nodig is; zo ja, eerst een proef met twee
    workers die alleen tellen, en de schakelaar.
 3. Versie 0.2.0.
+
+## Kladbloknotitie 23: De EP-online-sleutel en local first (TODO)
+
+*8 november 2026.* Gelezen: de gebruiksvoorwaarden bij het aanvragen van een API-key,
+https://apikey.ep-online.nl/Home/TermsOfUse (aanvragen gaat nu via apikey.ep-online.nl; het oude
+epbdwebservices.rvo.nl bestaat niet meer).
+
+**Wat er staat.** "De API-key is persoonsgebonden en mag niet ter beschikking worden gesteld aan derden."
+De gegevens zijn vrij te gebruiken, "tenzij de gegevens op individueel niveau aan derden worden
+verstrekt"; direct herkenbaar in grote aantallen leveren mag niet, indirect (bijvoorbeeld op een
+woningsite) wel. Bij de aanvraag worden naam en type organisatie, e-mailadres en KvK-nummer verwerkt.
+
+**Wat dat voor AnonyMate betekent.** De huidige opzet past: iedere gebruiker haalt met een **eigen**
+sleutel zijn eigen totaalbestand op en voegt dat lokaal toe (kaart *Energielabels toevoegen*); het
+datapakket bevat geen EP-online-gegevens. Dat moet zo blijven:
+
+- geen sleutel meeleveren in het Windows-programma, de webversie of een release;
+- de webversie (Pyodide) niet zelf EP-online laten bevragen met een sleutel van de aanbieder; de
+  gebruiker sleept zijn eigen totaalbestand erin, zoals nu;
+- geen EP-online-gegevens op woningniveau in een datapakket of publicatie.
+
+**Het bredere probleem.** Local-first toepassingen (de bewoner rekent op zijn eigen apparaat aan zijn
+eigen woning, de aanbieder ziet het adres niet) kunnen EP-online niet correct per adres bevragen: een
+sleutel op het apparaat is "ter beschikking stellen aan derden", en een server die namens de bewoner
+bevraagt, ziet het adres wel. Hetzelfde speelt bij netbeheerdersdata die via OAuth wordt ontsloten
+(Het Normo), waar een app op het apparaat een *public client* is. Om aan RVO voor te leggen
+(fbni@rvo.nl): een sleutelloze, beperkte bevraging per adres, een per-applicatie-sleutel die mag worden
+uitgedeeld en ingetrokken, of OAuth public client met toestemming van de bewoner; en verduidelijking of
+een bewoner die zijn eigen label opvraagt een "derde" is.
+
+**Besluit.** De eigen sleutel alleen voor eigen tests; anderen niet aanraden een EP-online-sleutel in een
+app of website voor derden te gebruiken, totdat RVO hierover duidelijk is.
