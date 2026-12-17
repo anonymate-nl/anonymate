@@ -379,3 +379,41 @@ def test_a_wrong_ep_online_file_gets_a_clear_message(tmp_path):
         list(iter_eponline_file(xml))
     with pytest.raises(ValueError, match="mutatiebestand"):
         list(iter_eponline_file(_totaalbestand(tmp_path / "d20261002_v4.zip", ["0000010000000001"])))
+
+
+def test_facades_and_address_fields_go_along_so_install_computes_as_build_does(tmp_path):
+    """Without the façades per orientation, ``best`` after installing would ignore orientation
+    and differ from the population ``anonymate build`` made."""
+    from anonymate.signature import GEVEL_COLUMNS, GEVEL_ZIJ_COLUMNS, population_columns
+    from anonymate.store import Store
+    src = _population(tmp_path)
+    pop = pd.read_parquet(src)
+    rng = np.random.default_rng(7)
+    single = pop["pand_woningen__0"] == 1
+    for c in GEVEL_COLUMNS + GEVEL_ZIJ_COLUMNS:
+        pop[c] = np.where(single, rng.uniform(0, 40, len(pop)), np.nan).astype("float32")
+    pop["pand_id__str"] = [f"{i:016d}" for i in range(len(pop))]
+    pop["straat__str"], pop["gemeente_code__str"] = "Dorpsstraat", "GM0153"
+    pop["status__cat"], pop["gebruiksdoelen__str"] = "Verblijfsobject in gebruik", "woonfunctie"
+    pop.to_parquet(src, index=False)
+
+    pkg = datapakket.make(src, tmp_path / "pakket", batch_rows=250)
+    columns = json.loads((pkg / "manifest.json").read_text(encoding="utf-8"))["kolommen"]
+    assert set(GEVEL_COLUMNS + GEVEL_ZIJ_COLUMNS) <= set(columns)
+    assert {"pand_id__str", "straat__str", "gemeente_code__str", "status__cat",
+            "gebruiksdoelen__str"} <= set(columns)
+
+    store = Store.open(tmp_path / "store")
+    store.raw.mkdir(parents=True, exist_ok=True)
+    datapakket.install(pkg, store, batch_rows=250)
+    installed = pd.read_parquet(store.population_path)
+    assert installed["straat__str"].eq("Dorpsstraat").all()
+    # the same signature as computed straight from the inputs with the façades
+    inputs = installed.drop(columns=[c for c in installed if c.startswith("sig_")])
+    # (the orientation shows in the solar aperture)
+    col = "sig_best_Asol__m2"
+    expected = population_columns(inputs)[col].to_numpy()
+    without = population_columns(inputs.drop(columns=GEVEL_COLUMNS + GEVEL_ZIJ_COLUMNS))
+    got = installed[col].to_numpy()
+    assert np.allclose(got, expected, equal_nan=True)
+    assert not np.allclose(got, without[col].to_numpy(), equal_nan=True)

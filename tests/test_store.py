@@ -56,12 +56,13 @@ def make_gpkg(path):
     fixed = []
     for i, r in enumerate(rows):
         pand = r[11] or f"P-{i}"
-        fixed.append(r[:11] + (pand,) + r[12:])
+        fixed.append(r[:11] + (pand,) + r[12:] + ("Dorpsstraat",))
     con.executemany(
         'INSERT INTO verblijfsobject (geom, identificatie, oppervlakte, status, gebruiksdoel, '
         'huisnummer, huisletter, toevoeging, postcode, woonplaats_naam, bouwjaar, '
         'pand_identificatie, nummeraanduiding_hoofdadres_identificatie, '
-        'bronhouder_identificatie) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)', fixed)
+        'bronhouder_identificatie, openbare_ruimte_naam) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+        fixed)
     con.commit()
     con.close()
 
@@ -133,6 +134,8 @@ def test_population_contents(built):
     pop = pd.read_parquet(built.population_path)
     assert len(pop) == 24  # 12 + 1 + 6 + 4 + 1 live residential; office, shop, withdrawn not
     assert set(pop["gemeente__cat"]) == {"Zwolle", "Deventer"}
+    assert pop["straat__str"].eq("Dorpsstraat").all()
+    assert pop["gebruiksdoelen__str"].str.contains("woonfunctie").all()
     assert set(pop["provincie__cat"]) == {"Overijssel"}
     zw = pop[pop["postcode6__str"] == "8011AB"].sort_values("huisnummer__str")
     assert list(zw["energielabel__cat"].head(3)) == ["C", "C", "C"]  # latest label wins
