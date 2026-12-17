@@ -313,7 +313,7 @@ def gpkg_point(blob: bytes | None) -> tuple[float, float]:
 _BAG_COLUMNS = ["identificatie", "oppervlakte", "status", "gebruiksdoel", "huisnummer",
                 "huisletter", "toevoeging", "postcode", "woonplaats_naam", "bouwjaar",
                 "pand_identificatie", "nummeraanduiding_hoofdadres_identificatie",
-                "bronhouder_identificatie"]
+                "bronhouder_identificatie", "openbare_ruimte_naam"]
 
 
 def ingest_bag(store: Store, gpkg: str | Path | None = None, *, progress: Progress = _quiet,
@@ -703,7 +703,8 @@ def _bag_schema() -> pa.Schema:
                       ("toevoeging", s), ("postcode", s), ("woonplaats_naam", s),
                       ("bouwjaar", i), ("pand_identificatie", s),
                       ("nummeraanduiding_hoofdadres_identificatie", s),
-                      ("bronhouder_identificatie", s), ("rd_x", pa.float64()),
+                      ("bronhouder_identificatie", s), ("openbare_ruimte_naam", s),
+                      ("rd_x", pa.float64()),
                       ("rd_y", pa.float64())])
 
 
@@ -1485,6 +1486,10 @@ def build(store: Store, *, h3_resolutions: Iterable[int] = H3_RESOLUTIONS,
     con.execute("SET preserve_insertion_order = false")
 
     statuses = ", ".join("'" + s + "'" for s in LIVE_STATUSES)
+    # the street name came with the BAG ingest of 12-2026; an older bag_vbo.parquet has none
+    straat = ("openbare_ruimte_naam AS straat__str"
+              if "openbare_ruimte_naam" in pq.read_schema(bag).names
+              else "NULL::VARCHAR AS straat__str")
     con.execute(f"""
         CREATE VIEW vbo AS
         SELECT identificatie AS vbo_id__str,
@@ -1497,7 +1502,8 @@ def build(store: Store, *, h3_resolutions: Iterable[int] = H3_RESOLUTIONS,
                bronhouder_identificatie AS gemeente_code__str,
                CASE WHEN bouwjaar BETWEEN 1000 AND 2100 THEN bouwjaar END AS bouwjaar__yr,
                CASE WHEN oppervlakte BETWEEN 1 AND 99999 THEN oppervlakte END AS oppervlakte__m2,
-               status AS status__cat, rd_x AS rd_x__m, rd_y AS rd_y__m
+               status AS status__cat, gebruiksdoel AS gebruiksdoelen__str, {straat},
+               rd_x AS rd_x__m, rd_y AS rd_y__m
         FROM read_parquet({q(bag)})
         WHERE status IN ({statuses})
     """)

@@ -29,6 +29,7 @@ import numpy as np
 import pandas as pd
 
 from .namen import NAMEN_VERSIE, h3_kolom, naar_nieuw, uitvoer_kolom
+from .signature import GEVEL_COLUMNS, GEVEL_ZIJ_COLUMNS
 
 # column -> source; only these go into the package
 WONINGEN = {
@@ -39,6 +40,9 @@ WONINGEN = {
     "pand_vbo__0": "BAG (verblijfsobjecten van elk gebruik in het pand)",
     "lat__degN": "BAG (rd_x, rd_y, afgerond op 5 decimalen)",
     "lon__degE": "BAG (rd_x, rd_y, afgerond op 5 decimalen)",
+    "pand_id__str": "BAG", "straat__str": "BAG (openbare ruimte)",
+    "gemeente_code__str": "BAG (bronhouder)", "status__cat": "BAG",
+    "gebruiksdoelen__str": "BAG",
     "uhi__degC": ("RIVM stedelijk hitte-eiland effect (10 m raster, 01-06-2022; CC Publiek Domein 1.0), "
             "woninggewogen gemiddelde per postcode over de BAG-adrespunten (BAG, CC0)"),
 }
@@ -50,6 +54,12 @@ VORM = {
     "buren__0": "BAG (pandcontouren: panden met een woning waarmee het pand een muur deelt)",
     "blok_panden__0": "BAG (pandcontouren: panden met een woning in het blok, het pand meegeteld)",
 }
+# exposed façade per orientation [m²] of single-dwelling buildings (signature.GEVEL_COLUMNS):
+# without them every signature that uses the orientation (best, ep, passend) would be computed
+# without it after installing, and differ from the one of `anonymate build`
+GEVELS = {c: ("BAG (pandcontouren: blootgestelde gevellengte per richting) x 3D-BAG (hoogte), "
+              "alleen panden met een woning") for c in GEVEL_COLUMNS + GEVEL_ZIJ_COLUMNS}
+VORM.update(GEVELS)
 # signatures computed without any label data (see anonymate.signature)
 METHODS = ("nta8800", "mwa")
 OUTPUTS = ("H", "C", "tau", "Asol", "Ainf")
