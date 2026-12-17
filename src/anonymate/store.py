@@ -101,7 +101,8 @@ def fetch(url: str, *, data: bytes | None = None, headers: dict | None = None) -
 
 def download(url: str, dest: Path, *, headers: dict | None = None,
              progress: Progress = _quiet, attempts: int = 5,
-             on_bytes: Callable[[int, int], None] | None = None) -> Path:
+             on_bytes: Callable[[int, int], None] | None = None,
+             check: Callable[[Path], bool] | None = None) -> Path:
     """Download ``url`` to ``dest``, resuming a previous partial download (``dest.part``).
     ``on_bytes(done, total)`` is called after every chunk (``total`` 0 when unknown), next to the
     text of ``progress``, so a caller can show a fraction.
@@ -110,7 +111,13 @@ def download(url: str, dest: Path, *, headers: dict | None = None,
     renamed to ``dest`` once it has the length the server announced, and otherwise the download
     resumes where it stopped (up to ``attempts`` times). The resume asks for a closed range
     (``bytes=<done>-<last>``): PDOK (Azure Blob) answers an open one (``bytes=<done>-``) with
-    the whole file, so every attempt started again at 0 GB."""
+    the whole file, so every attempt started again at 0 GB.
+
+    A server that does not resume answers with the whole file again, sometimes without a
+    length (EP-online, 10-12-2026: that answer dropped too, and the short file was taken as
+    complete). The length once announced is therefore kept for the next attempts, a file of
+    unknown length is measured with a HEAD request before it is accepted, and ``check(path)``
+    (e.g. :func:`zipfile.is_zipfile`) must pass too; a file that fails it is started again."""
     import http.client
     import time
     import urllib.error
@@ -132,10 +139,17 @@ def download(url: str, dest: Path, *, headers: dict | None = None,
                 raise
             done, why = (part.stat().st_size if part.exists() else 0), str(e)
         else:
+            if not total:
+                total = _size(url, headers)
             if not total or done >= total:
-                part.replace(dest)
-                return dest
-            why = f"verbinding na {done / 1e9:.2f} van {total / 1e9:.2f} GB gestopt"
+                if check is None or check(part):
+                    part.replace(dest)
+                    return dest
+                why = f"het bestand van {done / 1e9:.2f} GB is onbruikbaar"
+                part.unlink()
+                done = 0
+            else:
+                why = f"verbinding na {done / 1e9:.2f} van {total / 1e9:.2f} GB gestopt"
         if attempt == attempts:
             raise RuntimeError(f"{dest.name}: download onvolledig na {attempts} pogingen ({why})")
         progress(f"{dest.name}: {why}; verder vanaf {done / 1e9:.2f} GB (poging {attempt + 1})")
@@ -168,8 +182,10 @@ def _download_once(url: str, part: Path, name: str, headers: dict | None,
         if done and r.status != 206:  # server ignored the range: start over
             progress(f"{name}: de server hervat niet; opnieuw vanaf 0 GB")
             done = 0
-        total = int(r.headers.get("Content-Length", 0)) + done if r.headers.get(
-            "Content-Length") else 0
+        # without a length in this answer, the length announced before still holds: it is the
+        # same file
+        length = r.headers.get("Content-Length")
+        total = int(length) + done if length else total
         with open(part, "ab" if done else "wb") as f:
             last = -1
             while chunk := r.read(1 << 22):
@@ -177,7 +193,7 @@ def _download_once(url: str, part: Path, name: str, headers: dict | None,
                 done += len(chunk)
                 if on_bytes is not None:
                     on_bytes(done, total)
-                pct = int(100 * done / total) if total else -1
+                pct = int(100 * done / total) if total else int(done // 100_000_000)
                 if pct != last:
                     progress(f"{name}: {done / 1e9:.2f} GB ({pct}%)" if total else
                              f"{name}: {done / 1e9:.2f} GB")
@@ -895,9 +911,13 @@ def ingest_eponline(store: Store, file: str | Path | None = None, *, api_key: st
         info = eponline_info(key, fetcher)
         version = f"{info.get('bestandsnaam')} (geldig t/m {info.get('geldigTotEnMet')})"
         file = store.downloads / (info.get("bestandsnaam") or "ep-online-totaal.zip")
+        if Path(file).exists() and not zipfile.is_zipfile(file):
+            progress(f"{Path(file).name} in de downloads is geen zip: opnieuw downloaden")
+            Path(file).unlink()
         if not Path(file).exists():
             progress(f"EP-online downloaden naar {Path(file).parent}")
-            download(info["downloadUrl"], Path(file), progress=progress, on_bytes=on_bytes)
+            download(info["downloadUrl"], Path(file), progress=progress, on_bytes=on_bytes,
+                     check=zipfile.is_zipfile)
     file = Path(file)
     if version == "lokaal bestand":
         version = f"{file.name} (lokaal bestand)"

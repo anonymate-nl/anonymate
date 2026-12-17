@@ -94,3 +94,74 @@ def test_resumes_a_part_left_by_an_earlier_run(tmp_path):
     finally:
         srv.shutdown()
     assert out.read_bytes() == DATA and calls == [1000]
+
+
+def serve_restart_without_length(drop_first: int):
+    """Like EP-online on 10-12-2026: the first answer announces the length and drops halfway; a
+    resume is not honoured, and the whole file comes again *without* a length, and drops again.
+    Before the fix, that short second answer was taken as the whole file."""
+    calls = []
+
+    class H(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.0"     # no length: the body ends when the connection closes
+
+        def log_message(self, *a):
+            pass
+
+        def do_GET(self):
+            calls.append(self.headers.get("Range"))
+            self.send_response(200)
+            if len(calls) == 1:
+                self.send_header("Content-Length", str(len(DATA)))
+            self.end_headers()
+            body = DATA[: len(DATA) // 2] if len(calls) <= drop_first else DATA
+            self.wfile.write(body)
+            self.close_connection = True
+
+        def do_HEAD(self):
+            self.send_response(200)
+            self.end_headers()
+
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv, calls
+
+
+def test_a_restart_without_length_is_not_taken_as_complete(tmp_path):
+    srv, calls = serve_restart_without_length(drop_first=2)
+    try:
+        out = store.download(f"http://127.0.0.1:{srv.server_port}/ep.zip", tmp_path / "ep.zip")
+    finally:
+        srv.shutdown()
+    assert out.read_bytes() == DATA
+    assert len(calls) == 3
+
+
+def test_a_file_that_fails_the_check_is_downloaded_again(tmp_path):
+    import zipfile
+    buf = tmp_path / "src.zip"
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("a.csv", "x;y\n1;2\n")
+    good = buf.read_bytes()
+    calls = []
+
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_GET(self):
+            calls.append(1)
+            body = b"<html>busy</html>" if len(calls) == 1 else good
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        out = store.download(f"http://127.0.0.1:{srv.server_port}/ep.zip", tmp_path / "ep.zip",
+                             check=zipfile.is_zipfile)
+    finally:
+        srv.shutdown()
+    assert out.read_bytes() == good and len(calls) == 2
