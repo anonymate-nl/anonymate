@@ -7,7 +7,7 @@ veld in de bron, de eenheid, het type en een korte omschrijving. De tabel sluit 
 
 ## De naamconventie
 
-De namen volgen de [physiquant__unit](https://github.com/energietransitie/physiquant__unit)-conventie
+De namen volgen de [physiquant__unit](https://github.com/henriterhofte/physiquant__unit)-conventie
 (variant met `__0`, `__cat`, `__str`, `__bool`):
 
 - de eenheid staat als postfix achter een dubbele underscore: `oppervlakte__m2`, `hoogte__m`;

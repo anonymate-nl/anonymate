@@ -443,7 +443,7 @@ python -m http.server -d web/dist    # en bekijken op http://localhost:8000
 Tests draaien op synthetische data; een test bewaakt dat de rekenkern geen netwerk gebruikt, en CI
 controleert dat twee builds van de browserversie bit voor bit gelijk zijn. Afspraken: teksten voor
 gebruikers in het Nederlands en gelijk in venster en browser; namen van grootheden met hun eenheid
-volgens de [physiquant__unit-conventie](https://github.com/energietransitie/physiquant__unit)
+volgens de [physiquant__unit-conventie](https://github.com/henriterhofte/physiquant__unit)
 (bijvoorbeeld `adres_H__W_K_1`); het kladblok is een takenlijst, geen logboek. Bijdragen zijn welkom
 via een issue of pull request.
 
