@@ -1,6 +1,6 @@
 """Column names of the population and the data package, after the physiquant__unit convention.
 
-The convention (https://github.com/energietransitie/physiquant__unit): the unit as a postfix
+The convention (https://github.com/henriterhofte/physiquant__unit): the unit as a postfix
 after a double underscore (``oppervlakte__m2``), compound units joined by single underscores,
 negative exponents with an underscore before them (``sig_H__W_K_1``), ``__0`` for a fraction or
 a count, ``__cat`` for a categorical from a fixed set, ``__str`` for free text and identifiers,
